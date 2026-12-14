@@ -1,13 +1,15 @@
-import { MOVEMENTS } from '../data/movements.js'
+import { MOVEMENTS, familyOf, variesByName } from '../data/movements.js'
 
 const HEAVY = 'Heavy Breathing – Vp(v)'
 const BURN = 'Muscular Burn – Pp(p)'
 const BREATHE_BURN = 'Breathe & Burn – Vp(p)'
 const BRACE = 'Breathe & Brace – Vp(e)'
+const ENDURE = 'Breathe & Endure – Vv(p)'
 
 const SCHEMES = [
   '21-15-9', '30-20-10', '13-11-9-7-5', '10-8-6-4-2', '15-12-9-6-3', '20-15-10-5',
   '20-16-12-8-4', '24-16-8', '5-10-15-20-15-10-5', '21-18-15-9', '25-20-15-10-5', '3-6-9-12-15', '9-12-15-18-21',
+  '10-9-8-7-6-5-4-3-2-1', '1-2-3-4-5-6-7-8-9-10',
 ]
 
 const roundSeconds = (moves) => moves.reduce((t, m) => t + m.base * m.sec, 0)
@@ -16,23 +18,27 @@ const withBase = (moves) => moves.map((m) => ({ movementId: m.id, base: m.base }
 const noBase = (moves) => moves.map((m) => ({ movementId: m.id, base: null }))
 const restLabel = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 const isEngine = (m) => m.pattern === 'mono' && m.unit !== 'reps'
+const clockLabel = (sec) => (sec % 60 ? restLabel(sec) : `${sec / 60}:00`)
 
 // Picks `count` conditioning movements, avoiding `excludePattern` and `usedIds`.
-// Prefers one movement per pattern; only repeats a pattern if it has to.
+// Prefers one movement per pattern; only repeats a pattern if it has to. Never two from the same family.
 export function takeMovements(rng, count, excludePattern, usedIds, filter = () => true) {
   const pool = rng.shuffle(
     MOVEMENTS.filter((m) => m.roles.includes('cond') && m.pattern !== excludePattern && !usedIds.has(m.id) && filter(m)),
   )
   const picked = []
   const patterns = new Set()
-  for (const m of pool) {
-    if (picked.length < count && !patterns.has(m.pattern)) {
-      picked.push(m)
-      patterns.add(m.pattern)
-    }
+  const families = new Set()
+  const add = (m) => {
+    picked.push(m)
+    patterns.add(m.pattern)
+    families.add(familyOf(m.id))
   }
   for (const m of pool) {
-    if (picked.length < count && !picked.includes(m)) picked.push(m)
+    if (picked.length < count && !patterns.has(m.pattern) && !families.has(familyOf(m.id))) add(m)
+  }
+  for (const m of pool) {
+    if (picked.length < count && !picked.includes(m) && !families.has(familyOf(m.id))) add(m)
   }
   if (picked.length < count) throw new Error(`Only ${picked.length} movements available, needed ${count}`)
   return picked
@@ -78,8 +84,9 @@ export const CONDITIONING_BUILDERS = [
     const hiRep = Number(scheme.split('-')[0]) >= 25
     const tail = rng.next() < 0.35
     const base = (m) => (hiRep ? m.hiRep : m.schemes !== false) && (!tail || m.pattern !== 'mono')
-    const moves = pick(hiRep ? 2 : rng.int(2, 3), base)
-    const lines = noBase(moves)
+    const [first] = pick(1, base)
+    const moves = [first, ...pick((hiRep ? 2 : rng.int(2, 3)) - 1, (m) => base(m) && (first.pattern !== 'mono' || m.pattern !== 'mono'))]
+    const lines = moves.map((m) => ({ movementId: m.id, base: null, scheme }))
     let est = schemeTotal(scheme) * moves.reduce((t, m) => t + m.sec, 0)
     // Sometimes a fixed piece after every set: "After each round: 200m Run"
     if (tail) {
@@ -101,7 +108,7 @@ export const CONDITIONING_BUILDERS = [
   function ladder(rng, pick) {
     const minutes = rng.int(10, 15)
     const step = rng.pick([2, 3, 5])
-    const moves = pick(2, (m) => m.schemes !== false && m.unit === 'reps')
+    const moves = pick(2, (m) => m.schemes !== false && m.unit === 'reps' && variesByName(m))
     const perRep = moves.reduce((t, m) => t + m.sec, 0)
     let rounds = 0
     let time = 0
@@ -214,7 +221,7 @@ export const CONDITIONING_BUILDERS = [
   },
   function tabata(rng, pick) {
     const sets = 8
-    const moves = pick(3, (m) => m.unit === 'reps' || m.unit === 'cal')
+    const moves = pick(3, (m) => m.unit === 'reps' && variesByName(m))
     return {
       heading: ['For Total Reps', '20s on / 10s off alt.', `x ${sets}`],
       lines: noBase(moves),
@@ -222,6 +229,66 @@ export const CONDITIONING_BUILDERS = [
       goal: `${Math.round(sets * moves.reduce((t, m) => t + 20 / m.sec, 0) * 0.8)}+ Reps`,
       energy: BREATHE_BURN,
       timer: { mode: 'workrest', work: 20, rest: 10, rounds: sets * moves.length },
+    }
+  },
+  // ---- New formats (not from the gym album) ----
+  function engineIntervals(rng, pick) {
+    // Alternating machines with a calorie target per interval; the target scales with the level.
+    const sets = rng.int(4, 6)
+    const work = rng.pick([60, 90, 120])
+    const rest = rng.pick([60, 90])
+    const ergs = pick(2, (m) => m.unit === 'cal')
+    return {
+      heading: ['Intervals', `${clockLabel(work)} on / ${restLabel(rest)} off`, `x ${sets * 2}`],
+      lines: ergs.map((m, i) => ({ movementId: m.id, base: (work / m.sec) * 0.75, prefix: i === 0 ? 'Odd: ' : 'Even: ' })),
+      note: 'Hit the target inside each interval, then rest',
+      goal: 'Every target, every round',
+      energy: ENDURE,
+      timer: { mode: 'workrest', work, rest, rounds: sets * 2 },
+    }
+  },
+  function everyX(rng, pick) {
+    // A set piece every few minutes, resting whatever is left: quality over grind.
+    const every = rng.pick([3, 4])
+    const rounds = rng.int(4, 6)
+    const moves = pick(rng.int(2, 3))
+    const scale = Math.min(1.5, (every * 60 * 0.6) / roundSeconds(moves))
+    return {
+      heading: [`Every ${every}:00 Minutes x ${rounds}`],
+      lines: moves.map((m) => ({ movementId: m.id, base: m.base * scale })),
+      note: 'Rest whatever is left of each interval',
+      goal: `Every round under ${every - 1}:00`,
+      energy: BREATHE_BURN,
+      timer: { mode: 'interval', interval: every * 60, rounds },
+    }
+  },
+  function deathBy(rng, pick) {
+    const step = rng.pick([1, 2])
+    const moves = pick(2, (m) => m.unit === 'reps' && m.schemes !== false && m.sec <= 3 && variesByName(m))
+    const perRep = moves.reduce((t, m) => t + m.sec, 0)
+    const cap = 20
+    return {
+      heading: ['Death By', `+${step} each minute`, `${cap} min CAP`],
+      lines: noBase(moves),
+      note: `Minute 1: ${step} of each, minute 2: ${step * 2} of each… until you can't finish inside the minute`,
+      goal: `${Math.min(cap, Math.max(3, Math.floor(50 / (step * perRep))))}+ Minutes`,
+      energy: BURN,
+      timer: { mode: 'interval', interval: 60, rounds: cap },
+    }
+  },
+  function stations(rng, pick) {
+    // Rotate through stations, max effort at each.
+    const moves = pick(3, (m) => m.unit === 'reps' && variesByName(m))
+    const work = rng.pick([60, 120])
+    const rounds = rng.int(2, 3)
+    const perRound = moves.reduce((t, m) => t + work / m.sec, 0)
+    return {
+      heading: ['For Total Reps', `${clockLabel(work)} per station`, `${rounds} Rounds`],
+      lines: moves.map((m, i) => ({ movementId: m.id, base: null, prefix: `Station ${i + 1}: Max ` })),
+      note: 'Rest 1:00 between stations',
+      goal: `${Math.round(rounds * perRound * 0.75)}+ Reps`,
+      energy: HEAVY,
+      timer: { mode: 'workrest', work, rest: 60, rounds: rounds * moves.length },
     }
   },
 ]

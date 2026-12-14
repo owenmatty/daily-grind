@@ -51,6 +51,7 @@ onBeforeUnmount(() => {
   </header>
   <template v-if="view === 'workouts'">
     <DayNav :date="date" :is-today="date === today" @prev="date = addDays(date, -1)" @next="date = addDays(date, 1)" @today="date = today" />
+    <p class="theme"><strong>{{ day.theme }}</strong> · {{ day.blurb }}</p>
     <main>
       <BlockCard v-for="b in day.blocks" :key="`${date}-${b.id}`" :block="b" :date="date" :initial-level="preferredLevel" @level="onLevel" />
     </main>
@@ -66,4 +67,6 @@ h1 span { color: var(--accent); }
 .tabs button { background: none; border: 0; color: var(--muted); padding: 6px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; }
 .tabs button.active { background: var(--accent); color: var(--on-accent); }
 .scores { margin-top: 16px; }
+.theme { margin: -8px 0 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.theme strong { color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; }
 </style>

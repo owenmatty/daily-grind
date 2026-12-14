@@ -40,3 +40,9 @@ describe('movement library', () => {
     expect(WORKOUT_NAMES.length).toBeGreaterThanOrEqual(30)
   })
 })
+
+describe('soft boxes only', () => {
+  it('never jumps onto or over a box', () => {
+    for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/box jump/i))
+  })
+})

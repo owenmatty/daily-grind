@@ -124,8 +124,9 @@ export const MOVEMENTS = [
     levels: [v('Lying Leg Raises'), v('Hanging Knee Raises', 0.8), v('Hanging Knee Raises'), v('Hanging Leg Raises'), v('Toes-to-Bar'), v('Toes-to-Bar', 1.25)] },
   { id: 'sit_up', roles: ['cond'], hiRep: true, pattern: 'core', tags: ['Neurological and Core'], unit: 'reps', base: 15, sec: 2,
     levels: [v('Crunches'), v('Sit-ups'), v('AbMat Sit-ups'), v('AbMat Sit-ups', 1.25), v('GHD Sit-ups', 0.75), v('GHD Sit-ups')] },
-  { id: 'jump_rope', roles: ['cond'], schemes: false, pattern: 'mono', tags: ['Monostructural'], unit: 'reps', base: 40, sec: 0.5,
-    levels: [v('Jumping Jacks'), v('Single-unders'), v('Single-unders', 1.5), v('Double-unders', 0.5), v('Double-unders', 0.75), v('Double-unders')] },
+  // Replaces skipping (the gym has few ropes): same quick, light footwork, no rope.
+  { id: 'hops', roles: ['cond'], schemes: false, pattern: 'mono', tags: ['Monostructural'], unit: 'reps', base: 40, sec: 0.5,
+    levels: [v('Jumping Jacks'), v('Seal Jacks'), v('Line Hops'), v('Lateral Line Hops'), v('Skier Hops'), v('Skier Hops', 1.25)] },
   { id: 'run', roles: ['cond'], schemes: false, pattern: 'mono', tags: ['Monostructural'], unit: 'm', base: 400, sec: 0.25,
     levels: [v('Walk/Jog', 0.5), v('Run', 0.5), v('Run', 0.75), v('Run'), v('Run', 1.25), v('Run', 1.5)] },
   { id: 'row', roles: ['cond'], hiRep: true, pattern: 'mono', tags: ['Monostructural'], unit: 'cal', base: 12, sec: 4.5,

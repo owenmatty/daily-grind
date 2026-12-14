@@ -42,6 +42,9 @@ describe('movement library', () => {
 })
 
 describe('soft boxes only', () => {
+  it('never needs a skipping rope', () => {
+    for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/unders|skipping|rope/i))
+  })
   it('never jumps onto or over a box', () => {
     for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/box jump/i))
   })

@@ -53,12 +53,6 @@ describe('weekly variety', () => {
       for (const [f, n] of count) expect(n, `${DAYS[i]} ${f}`).toBeLessThanOrEqual(2)
     }
   })
-  it('uses skipping at most once in any 7 days (few ropes at the gym)', () => {
-    for (let i = 6; i < DAYS.length; i++) {
-      const n = families.slice(i - 6, i + 1).filter((f) => f.has('jump_rope')).length
-      expect(n, DAYS[i]).toBeLessThanOrEqual(1)
-    }
-  })
   it('never shows two levels that read the same', () => {
     for (const iso of DAYS) {
       for (const b of generateDay(iso).blocks) {

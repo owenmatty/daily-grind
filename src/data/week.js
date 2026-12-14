@@ -17,5 +17,5 @@ export const WEEK = [
 // Limits over any 7 days in a row.
 export const FAMILY_MAX_PER_WEEK = 2
 export const FORMAT_MAX_PER_WEEK = 2
-// Tighter limits for some families. The gym has few skipping ropes.
-export const FAMILY_LIMITS = { jump_rope: 1 }
+// Tighter limits for some families, e.g. { family: 1 }.
+export const FAMILY_LIMITS = {}

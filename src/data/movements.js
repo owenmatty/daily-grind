@@ -164,8 +164,6 @@ export const MOVEMENTS = [
     levels: [v('Reverse Lunges'), v('Walking Lunges'), v('Goblet Walking Lunges', 1, '(8/6)'), v('Goblet Walking Lunges', 1, '(16/12)'), v('DB Walking Lunges', 1, '(2x15/10)'), v('DB Walking Lunges', 1, '(2x22.5/15)')] },
   { id: 'oh_lunge', roles: ['cond'], pattern: 'lunge', tags: ['Lower Body', 'Upper Body Push'], unit: 'reps', base: 12, sec: 2.5,
     levels: [v('Walking Lunges'), v('OH Plate Walking Lunges', 1, '(5kg)'), v('OH Plate Walking Lunges', 1, '(10kg)'), v('SA DB OH Walking Lunges', 1, '(12.5/7.5)'), v('SA DB OH Walking Lunges', 1, '(15/10)'), v('SA DB OH Walking Lunges', 1, '(22.5/15)')] },
-  { id: 'air_squat', roles: ['cond'], hiRep: true, pattern: 'squat', tags: ['Lower Body'], unit: 'reps', base: 20, sec: 1.2,
-    levels: [v('Box Squats'), v('Air Squats', 0.75), v('Air Squats'), v('Air Squats', 1.25), v('Jumping Squats'), v('Jumping Squats', 1.25)] },
   { id: 'goblet_squat', roles: ['cond'], hiRep: true, pattern: 'squat', tags: ['Lower Body', 'Kettlebell'], unit: 'reps', base: 15, sec: 2.5,
     levels: [v('Goblet Squats', 1, '(8/6)'), v('Goblet Squats', 1, '(12/8)'), v('Goblet Squats', 1, '(16/12)'), v('Goblet Squats', 1, '(24/16)'), v('Goblet Squats', 1, '(28/20)'), v('Goblet Squats', 1, '(32/24)')] },
   // Replaces box jumps (soft boxes only at the gym): same explosive legs, nothing to land on.

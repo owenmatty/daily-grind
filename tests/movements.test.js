@@ -54,7 +54,7 @@ describe('soft boxes only', () => {
 })
 
 describe('dropped movements', () => {
-  it('has no broad jumps, bear crawls, shuttle runs or runs', () => {
-    for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/broad jump|bear crawl|shuttle|\brun\b|hops|jumping jacks/i))
+  it('has no broad jumps, bear crawls, runs, hops or air squats', () => {
+    for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/broad jump|bear crawl|shuttle|\brun\b|hops|jumping jacks|air squat|jumping squat/i))
   })
 })

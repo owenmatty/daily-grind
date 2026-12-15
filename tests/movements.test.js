@@ -42,10 +42,19 @@ describe('movement library', () => {
 })
 
 describe('soft boxes only', () => {
+  it('never asks for a distance (nothing to measure it with)', () => {
+    for (const m of MOVEMENTS) expect(m.unit, m.id).not.toBe('m')
+  })
   it('never needs a skipping rope', () => {
     for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/unders|skipping|rope/i))
   })
   it('never jumps onto or over a box', () => {
     for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/box jump/i))
+  })
+})
+
+describe('dropped movements', () => {
+  it('has no broad jumps, bear crawls, shuttle runs or runs', () => {
+    for (const m of MOVEMENTS) m.levels.forEach((v, i) => expect(v.name, `${m.id} level ${i}`).not.toMatch(/broad jump|bear crawl|shuttle|\brun\b|hops|jumping jacks/i))
   })
 })

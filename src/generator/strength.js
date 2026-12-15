@@ -20,13 +20,13 @@ export function intervalHeading(interval, rounds, alt = false) {
   return `Every ${m}:${s} Minutes x ${rounds}`
 }
 
-// allow(movement) lets the caller rule out movements that hit their weekly limit.
+// allow(movement, role) lets the caller rule out movements that hit their weekly limit.
 export function buildStrength(rng, focus, allow = () => true) {
-  const mains = MOVEMENTS.filter((m) => m.roles.includes('main') && m.focus === focus && allow(m))
+  const mains = MOVEMENTS.filter((m) => m.roles.includes('main') && m.focus === focus && allow(m, 'main'))
   if (!mains.length) throw new Error(`No main lift available for ${focus}`)
   const main = rng.pick(mains)
   const t = rng.pick(STRENGTH_TEMPLATES.filter((x) => Boolean(x.olympic) === (focus === 'olympic')))
-  const lines = [{ movementId: main.id, base: Math.min(rng.pick(t.mainReps), main.repCap ?? 99) }]
+  const lines = [{ movementId: main.id, base: Math.max(main.minReps ?? 0, Math.min(rng.pick(t.mainReps), main.repCap ?? 99)) }]
   const patterns = new Set([main.pattern])
   for (const acc of rng.shuffle(MOVEMENTS.filter((m) => m.roles.includes('acc')))) {
     if (lines.length > t.acc) break
@@ -54,34 +54,3 @@ export function buildStrength(rng, focus, allow = () => true) {
   }
 }
 
-// Sunday's Block A: a core and carry circuit instead of a heavy lift.
-export function buildCoreCircuit(rng, allow = () => true) {
-  const pool = rng.shuffle(MOVEMENTS.filter((m) => m.roles.includes('acc') && allow(m)))
-  const lines = []
-  const patterns = new Set()
-  // One core piece first, then two from different patterns (carry, hinge, pull, hip…).
-  for (const m of [...pool.filter((m) => m.pattern === 'core'), ...pool.filter((m) => m.pattern !== 'core')]) {
-    if (lines.length === 3) break
-    if (patterns.has(m.pattern)) continue
-    patterns.add(m.pattern)
-    lines.push({ movementId: m.id, base: m.base })
-  }
-  if (lines.length < 3) throw new Error('Not enough accessories for the core circuit')
-  const rounds = rng.int(3, 4)
-  return {
-    id: 'A',
-    kind: 'strength',
-    title: 'Core & Carry',
-    window: '10:00 - 30:00',
-    goal: null,
-    energy: null,
-    tags: [],
-    heading: [intervalHeading(240, rounds)],
-    note: 'Steady and controlled – quality over speed',
-    alt: false,
-    building: false,
-    weighted: false,
-    lines,
-    timer: { mode: 'interval', interval: 240, rounds },
-  }
-}

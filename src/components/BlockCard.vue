@@ -12,6 +12,8 @@ const emit = defineEmits(['level'])
 
 const level = ref(props.initialLevel)
 const view = computed(() => props.block.levels[level.value])
+// Demo links include any equipment swaps.
+const demoLines = computed(() => view.value.lines.flatMap((l) => (l.alt ? [l, { movementId: `${l.movementId}-alt`, demo: l.alt.demo }] : [l])))
 const open = ref(null) // 'score' | 'demo' | null
 const card = ref(null)
 const timerKey = computed(() => props.date + '-' + props.block.id)
@@ -53,10 +55,14 @@ function setLevel(i) {
           <template v-for="(line, i) in view.lines" :key="line.movementId">
             <p v-if="i > 0 && !block.alt" class="plus">+</p>
             <p>{{ line.text }}</p>
+            <p v-if="line.alt" class="alt">{{ line.alt.label }}? {{ line.alt.text }}</p>
             <p v-if="i === 0 && block.building" class="building">Building</p>
           </template>
         </template>
-        <p v-else v-for="line in view.lines" :key="line.movementId">• {{ line.text }}</p>
+        <template v-else v-for="line in view.lines" :key="line.movementId">
+          <p>• {{ line.text }}</p>
+          <p v-if="line.alt" class="alt">{{ line.alt.label }}? {{ line.alt.text }}</p>
+        </template>
         <p v-if="block.note" class="note">{{ block.note }}</p>
       </div>
 
@@ -78,7 +84,7 @@ function setLevel(i) {
 
     <TimerDock v-if="activeTimer === timerKey" :key="timerKey" :title="block.title" :timer="block.timer" @close="activeTimer = null" />
     <ScoreModal v-if="open === 'score'" :block="block" :date="date" :level="level" @close="open = null" />
-    <DemoModal v-if="open === 'demo'" :title="block.title" :lines="view.lines" @close="open = null" />
+    <DemoModal v-if="open === 'demo'" :title="block.title" :lines="demoLines" @close="open = null" />
   </article>
 </template>
 
@@ -97,6 +103,7 @@ h2 { margin: 0; font-size: 20px; }
 .sub { font-weight: 800; font-style: italic; }
 .plus { font-weight: 700; }
 .building { font-style: italic; color: var(--muted); }
+.alt { color: var(--muted); font-size: 14px; font-style: italic; }
 .note { font-style: italic; margin-top: 12px !important; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .tags span { border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: 12px; }

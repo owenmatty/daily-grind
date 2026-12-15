@@ -1,10 +1,10 @@
 import { createRng } from '../lib/rng.js'
 import { addDays, dayNumber } from '../lib/dates.js'
 import { LEVELS } from '../lib/levels.js'
-import { MOVEMENTS, familyOf, getMovement } from '../data/movements.js'
+import { FOCI, MOVEMENTS, familyOf, getMovement } from '../data/movements.js'
 import { WORKOUT_NAMES } from '../data/names.js'
-import { WEEK, FAMILY_LIMITS, FAMILY_MAX_PER_WEEK, FORMAT_MAX_PER_WEEK } from '../data/week.js'
-import { buildStrength, buildCoreCircuit } from './strength.js'
+import { FAMILY_LIMITS, FAMILY_MAX_PER_WEEK, FORMAT_MAX_PER_WEEK, areasOf, lengthBand, TIE_INS, TIE_IN_CHANCE } from '../data/rules.js'
+import { buildStrength } from './strength.js'
 import { CONDITIONING_BUILDERS, takeMovements } from './conditioning.js'
 import { renderLevel } from './render.js'
 
@@ -13,24 +13,36 @@ import { renderLevel } from './render.js'
 export const ANCHOR = '2025-01-06'
 
 const withLevels = (block) => ({ ...block, levels: LEVELS.map((_, i) => renderLevel(block, i)) })
-const weekday = (iso) => (((dayNumber(iso) + 4) % 7) + 7) % 7 // 1970-01-01 was a Thursday
+// Block A's lift rotates one step a day, so consecutive days never share a focus.
+const focusOf = (iso) => FOCI[((dayNumber(iso) % FOCI.length) + FOCI.length) % FOCI.length]
 
 // Strictness steps: the first attempts apply every rule; if a day can't be built, later attempts drop the softer ones.
+// Full body is never dropped.
 const STEPS = [
-  { attempts: 12, caps: true, nextDay: true, plan: true, yesterday: true },
-  { attempts: 6, caps: true, nextDay: true, plan: true, yesterday: false },
-  { attempts: 6, caps: true, nextDay: true, plan: false, yesterday: false },
-  { attempts: 6, caps: false, nextDay: false, plan: false, yesterday: false },
+  { attempts: 40, caps: true, nextDay: true, soft: true },
+  { attempts: 300, caps: true, nextDay: true, soft: false },
+  { attempts: 20, caps: false, nextDay: false, soft: false },
 ]
 
 // Families of each focus's main lifts, kept free the day before so tomorrow's lift is never blocked.
 const MAIN_FAMILIES = new Map(
-  WEEK.map(({ focus }) => [focus, new Set(MOVEMENTS.filter((m) => m.roles.includes('main') && m.focus === focus).map((m) => familyOf(m.id)))]),
+  FOCI.map((focus) => [focus, new Set(MOVEMENTS.filter((m) => m.roles.includes('main') && m.focus === focus).map((m) => familyOf(m.id)))]),
 )
 
+// Any family a main lift belongs to. Outside Block A's main lift these appear at most once a week,
+// so the lift days always have a lift left.
+const LIFT_FAMILIES = new Set([...MAIN_FAMILIES.values()].flatMap((s) => [...s]))
+
+// Every conditioning piece has at least three movements covering lower body, upper body and engine/core.
+export function isFullBody(lines) {
+  if (lines.length < 3) return false
+  const areas = new Set(lines.flatMap((l) => [...areasOf(getMovement(l.movementId))]))
+  return ['lower', 'upper', 'engine'].every((a) => areas.has(a))
+}
+
 function buildDay(iso, history) {
-  const plan = WEEK[weekday(iso)]
-  const tomorrowsLifts = MAIN_FAMILIES.get(WEEK[(weekday(iso) + 1) % 7].focus)
+  const focus = focusOf(iso)
+  const tomorrowsLifts = MAIN_FAMILIES.get(focusOf(addDays(iso, 1)))
   const yesterday = history.at(-1)
   const familyCount = new Map()
   const formatCount = new Map()
@@ -44,52 +56,64 @@ function buildDay(iso, history) {
     for (let i = 0; i < step.attempts; i++, attempt++) {
       const rng = createRng(attempt === 0 ? `daily-grind:${iso}` : `daily-grind:${iso}:${attempt}`)
       const dayFamilies = new Set()
-      const allowFamily = (m) => {
+      const allowFamily = (m, role) => {
         const f = familyOf(m.id)
         if (dayFamilies.has(f)) return false
         if (step.nextDay && (yesterday?.families.has(f) || tomorrowsLifts.has(f))) return false
-        return !step.caps || (familyCount.get(f) ?? 0) < (FAMILY_LIMITS[f] ?? FAMILY_MAX_PER_WEEK)
+        if (!step.caps) return true
+        const limit = role !== 'main' && LIFT_FAMILIES.has(f) ? 1 : (FAMILY_LIMITS[f] ?? FAMILY_MAX_PER_WEEK)
+        return (familyCount.get(f) ?? 0) < limit
       }
       try {
-        const a = plan.focus === 'engine' ? buildCoreCircuit(rng, allowFamily) : buildStrength(rng, plan.focus, allowFamily)
+        const a = buildStrength(rng, focus, allowFamily)
         a.lines.forEach((l) => dayFamilies.add(familyOf(l.movementId)))
 
         const mainPattern = getMovement(a.lines[0].movementId).pattern
-        const avoid = new Set([
-          ...(step.plan ? plan.avoid ?? [] : []),
-          ...(step.yesterday && yesterday ? yesterday.condPatterns : []),
-        ])
         const used = new Set(a.lines.map((l) => l.movementId))
+        const covered = new Set()
+        // Sometimes Block B builds on Block A's barbell lift with a lighter version of it.
+        const ties = TIE_INS[a.lines[0].movementId]
+        const tieCandidate = ties && rng.next() < TIE_IN_CHANCE ? getMovement(rng.pick(ties)) : null
+        // Same family as the main lift is the point of a tie-in; any other family follows the usual limits.
+        const tieIn = tieCandidate && (familyOf(tieCandidate.id) === familyOf(a.lines[0].movementId) || allowFamily(tieCandidate)) ? tieCandidate : null
+        let tiePlaced = false
         const pick = (count, filter = () => true) => {
-          const picked = takeMovements(rng, count, mainPattern, used, (m) => !avoid.has(m.pattern) && allowFamily(m) && filter(m))
+          const placeTie = tieIn && !tiePlaced && filter(tieIn)
+          if (placeTie) tiePlaced = true
+          const rest = count - (placeTie ? 1 : 0)
+          const picked = rest ? takeMovements(rng, rest, mainPattern, used, (m) => allowFamily(m) && filter(m), covered) : []
+          if (placeTie) picked.splice(rng.int(0, picked.length), 0, tieIn)
           picked.forEach((m) => {
             used.add(m.id)
             dayFamilies.add(familyOf(m.id))
+            areasOf(m).forEach((x) => covered.add(x))
           })
           return picked
         }
 
         const formats = CONDITIONING_BUILDERS.filter((b) => {
-          if (step.plan && plan.formats && !plan.formats.includes(b.name)) return false
           if (!step.caps) return true
           return b.name !== yesterday?.format && (formatCount.get(b.name) ?? 0) < FORMAT_MAX_PER_WEEK
         })
         const builder = rng.pick(formats.length ? formats : CONDITIONING_BUILDERS)
         const cond = builder(rng, pick)
+        if (tieIn && !tiePlaced) continue
+        if (!isFullBody(cond.lines)) continue
+        if (tiePlaced) cond.note = cond.note ?? `Builds on part A – lighter and faster ${a.title.toLowerCase()}`
+        // Softer rule: a different length of workout from yesterday.
+        if (step.soft && yesterday && lengthBand(cond.timer) === yesterday.band) continue
         const tags = [...new Set(cond.lines.flatMap((l) => getMovement(l.movementId).tags))]
         const b = { id: 'B', kind: 'conditioning', title: rng.pick(WORKOUT_NAMES), window: '30:00 - 60:00', tags, ...cond }
 
         const day = {
           date: iso,
-          focus: plan.focus,
-          theme: plan.theme,
-          blurb: plan.blurb,
+          focus,
           blocks: [withLevels(a), withLevels(b)],
         }
         const usage = {
           families: dayFamilies,
           format: builder.name,
-          condPatterns: cond.lines.map((l) => getMovement(l.movementId).pattern),
+          band: lengthBand(cond.timer),
         }
         return { day, usage }
       } catch {

@@ -1,10 +1,10 @@
 import { MOVEMENTS, familyOf, variesByName } from '../data/movements.js'
+import { areasOf } from '../data/rules.js'
 
 const HEAVY = 'Heavy Breathing – Vp(v)'
 const BURN = 'Muscular Burn – Pp(p)'
 const BREATHE_BURN = 'Breathe & Burn – Vp(p)'
 const BRACE = 'Breathe & Brace – Vp(e)'
-const ENDURE = 'Breathe & Endure – Vv(p)'
 
 const SCHEMES = [
   '21-15-9', '30-20-10', '13-11-9-7-5', '10-8-6-4-2', '15-12-9-6-3', '20-15-10-5',
@@ -21,21 +21,28 @@ const isEngine = (m) => m.pattern === 'mono' && m.unit !== 'reps'
 const clockLabel = (sec) => (sec % 60 ? restLabel(sec) : `${sec / 60}:00`)
 
 // Picks `count` conditioning movements, avoiding `excludePattern` and `usedIds`.
-// Prefers one movement per pattern; only repeats a pattern if it has to. Never two from the same family.
-export function takeMovements(rng, count, excludePattern, usedIds, filter = () => true) {
+// First fills body areas not yet in `covered` (lower, upper, engine), then prefers one movement per pattern;
+// only repeats a pattern if it has to. Never two from the same family.
+export function takeMovements(rng, count, excludePattern, usedIds, filter = () => true, covered = new Set()) {
   const pool = rng.shuffle(
     MOVEMENTS.filter((m) => m.roles.includes('cond') && m.pattern !== excludePattern && !usedIds.has(m.id) && filter(m)),
   )
   const picked = []
   const patterns = new Set()
   const families = new Set()
+  const areas = new Set(covered)
   const add = (m) => {
     picked.push(m)
     patterns.add(m.pattern)
     families.add(familyOf(m.id))
+    areasOf(m).forEach((a) => areas.add(a))
+  }
+  const fresh = (m) => !patterns.has(m.pattern) && !families.has(familyOf(m.id))
+  for (const m of pool) {
+    if (picked.length < count && fresh(m) && [...areasOf(m)].some((a) => !areas.has(a))) add(m)
   }
   for (const m of pool) {
-    if (picked.length < count && !patterns.has(m.pattern) && !families.has(familyOf(m.id))) add(m)
+    if (picked.length < count && !picked.includes(m) && fresh(m)) add(m)
   }
   for (const m of pool) {
     if (picked.length < count && !picked.includes(m) && !families.has(familyOf(m.id))) add(m)
@@ -83,9 +90,10 @@ export const CONDITIONING_BUILDERS = [
     const sets = scheme.split('-').length
     const hiRep = Number(scheme.split('-')[0]) >= 25
     const tail = rng.next() < 0.35
-    const base = (m) => (hiRep ? m.hiRep : m.schemes !== false) && (!tail || m.pattern !== 'mono')
+    const big = schemeTotal(scheme) > 60
+    const base = (m) => (hiRep ? m.hiRep : m.schemes !== false) && (!tail || m.pattern !== 'mono') && (!big || m.sec < 4.5)
     const [first] = pick(1, base)
-    const moves = [first, ...pick((hiRep ? 2 : rng.int(2, 3)) - 1, (m) => base(m) && (first.pattern !== 'mono' || m.pattern !== 'mono'))]
+    const moves = [first, ...pick(2, (m) => base(m) && (first.pattern !== 'mono' || m.pattern !== 'mono'))]
     const lines = moves.map((m) => ({ movementId: m.id, base: null, scheme }))
     let est = schemeTotal(scheme) * moves.reduce((t, m) => t + m.sec, 0)
     // Sometimes a fixed piece after every set: "After each round: 200m Run"
@@ -108,7 +116,7 @@ export const CONDITIONING_BUILDERS = [
   function ladder(rng, pick) {
     const minutes = rng.int(10, 15)
     const step = rng.pick([2, 3, 5])
-    const moves = pick(2, (m) => m.schemes !== false && m.unit === 'reps' && variesByName(m))
+    const moves = pick(3, (m) => m.schemes !== false && m.unit === 'reps' && variesByName(m))
     const perRep = moves.reduce((t, m) => t + m.sec, 0)
     let rounds = 0
     let time = 0
@@ -141,7 +149,7 @@ export const CONDITIONING_BUILDERS = [
   function roundsWithRest(rng, pick) {
     const rounds = rng.int(4, 8)
     const rest = rng.pick([60, 90, 120])
-    const moves = pick(rng.int(2, 3))
+    const moves = pick(3)
     const est = rounds * (roundSeconds(moves) + rest)
     return {
       heading: [`${rounds} Rounds`],
@@ -205,7 +213,7 @@ export const CONDITIONING_BUILDERS = [
     const work = rng.pick([120, 180])
     const rest = rng.pick([60, 120])
     const [engine] = pick(1, (m) => m.unit === 'cal')
-    const moves = pick(rng.int(1, 2), (m) => m.pattern !== 'mono' && m.unit === 'reps')
+    const moves = pick(2, (m) => m.pattern !== 'mono' && m.unit === 'reps')
     const amrapMove = moves[moves.length - 1]
     const fixed = withBase([engine, ...moves.slice(0, -1)])
     const used = engine.base * engine.sec + moves.slice(0, -1).reduce((t, m) => t + m.base * m.sec, 0)
@@ -232,26 +240,11 @@ export const CONDITIONING_BUILDERS = [
     }
   },
   // ---- New formats (not from the gym album) ----
-  function engineIntervals(rng, pick) {
-    // Alternating machines with a calorie target per interval; the target scales with the level.
-    const sets = rng.int(4, 6)
-    const work = rng.pick([60, 90, 120])
-    const rest = rng.pick([60, 90])
-    const ergs = pick(2, (m) => m.unit === 'cal')
-    return {
-      heading: ['Intervals', `${clockLabel(work)} on / ${restLabel(rest)} off`, `x ${sets * 2}`],
-      lines: ergs.map((m, i) => ({ movementId: m.id, base: (work / m.sec) * 0.75, prefix: i === 0 ? 'Odd: ' : 'Even: ' })),
-      note: 'Hit the target inside each interval, then rest',
-      goal: 'Every target, every round',
-      energy: ENDURE,
-      timer: { mode: 'workrest', work, rest, rounds: sets * 2 },
-    }
-  },
   function everyX(rng, pick) {
     // A set piece every few minutes, resting whatever is left: quality over grind.
     const every = rng.pick([3, 4])
     const rounds = rng.int(4, 6)
-    const moves = pick(rng.int(2, 3))
+    const moves = pick(3)
     const scale = Math.min(1.5, (every * 60 * 0.6) / roundSeconds(moves))
     return {
       heading: [`Every ${every}:00 Minutes x ${rounds}`],
@@ -264,7 +257,7 @@ export const CONDITIONING_BUILDERS = [
   },
   function deathBy(rng, pick) {
     const step = rng.pick([1, 2])
-    const moves = pick(2, (m) => m.unit === 'reps' && m.schemes !== false && m.sec <= 3 && variesByName(m))
+    const moves = pick(3, (m) => m.unit === 'reps' && m.schemes !== false && m.sec <= 3 && variesByName(m))
     const perRep = moves.reduce((t, m) => t + m.sec, 0)
     const cap = 20
     return {

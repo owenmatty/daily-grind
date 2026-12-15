@@ -9,8 +9,8 @@ describe('amountText', () => {
   })
   it('formats calories, metres and seconds', () => {
     expect(amountText(getMovement('row'), 12, 1)).toBe('12 Cal')
-    expect(amountText(getMovement('run'), 400, 0.75)).toBe('300m')
-    expect(amountText(getMovement('run'), 160, 1)).toBe('160m')
+    expect(amountText({ unit: 'm' }, 400, 0.75)).toBe('300m')
+    expect(amountText({ unit: 'm' }, 160, 1)).toBe('160m')
     expect(amountText(getMovement('hollow_hold'), 20, 1.5)).toBe('30s')
   })
   it('is empty when base is null (rep-scheme workouts)', () => {
@@ -31,7 +31,22 @@ describe('renderLevel', () => {
     expect(renderLevel(block, 2).lines[0].demo).toBe('Back Squats')
   })
   it('puts a line prefix before the amount', () => {
-    const b = { lines: [{ movementId: 'run', base: 800, prefix: 'Buy-in: ' }, { movementId: 'burpee', base: null, prefix: 'AMRAP ' }] }
-    expect(renderLevel(b, 3).lines.map((l) => l.text)).toEqual(['Buy-in: 800m Run', 'AMRAP Burpees over DB'])
+    const b = { lines: [{ movementId: 'row', base: 20, prefix: 'Buy-in: ' }, { movementId: 'burpee', base: null, prefix: 'AMRAP ' }] }
+    expect(renderLevel(b, 3).lines.map((l) => l.text)).toEqual(['Buy-in: 24 Cal Row', 'AMRAP Burpees over DB'])
+  })
+})
+
+describe('equipment swaps', () => {
+  it('offers a no-box swap for box step-overs at the same level and amount', () => {
+    const b = { lines: [{ movementId: 'box_step_over', base: 12 }] }
+    const blue = renderLevel(b, 3).lines[0]
+    expect(blue.text).toBe('12 Box Step Overs (24/20")')
+    expect(blue.alt).toEqual({ label: 'No box', demo: 'Goblet Reverse Lunges alt.', text: '12 Goblet Reverse Lunges alt. (16/12)' })
+  })
+  it('has a swap for every movement that needs a box', async () => {
+    const { MOVEMENTS } = await import('../src/data/movements.js')
+    for (const m of MOVEMENTS.filter((m) => m.roles.includes('cond') && m.levels.some((v) => /box/i.test(v.name) && !/box squat|box push-up|box dip|pike/i.test(v.name)))) {
+      expect(m.alt?.levels, m.id).toHaveLength(6)
+    }
   })
 })
